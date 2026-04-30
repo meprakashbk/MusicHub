@@ -313,15 +313,15 @@ code{background:var(--surface3);padding:2px 6px;border-radius:4px;font-size:12px
       <div class="form-section-title" style="margin-top:0">How to get your sheet URL</div>
       <div class="instr-row">
         <div class="step-badge">1</div>
-        <div class="instr-text">Open your Google Sheet in the browser</div>
+        <div class="instr-text">Open your Google Sheet → <b>File → Share → Publish to web</b></div>
       </div>
       <div class="instr-row">
         <div class="step-badge">2</div>
-        <div class="instr-text">Go to <b>Share</b> (top right) → under General access, select <b>"Anyone with the link"</b> → Viewer</div>
+        <div class="instr-text">Select the specific tab, change format to <code>CSV</code>, click <b>Publish</b></div>
       </div>
       <div class="instr-row">
         <div class="step-badge">3</div>
-        <div class="instr-text">Copy the URL from your browser address bar and paste it below — no special publish step needed</div>
+        <div class="instr-text">Copy the published URL and paste it below</div>
       </div>
       <div class="instr-row">
         <div class="step-badge">4</div>
@@ -340,7 +340,7 @@ code{background:var(--surface3);padding:2px 6px;border-radius:4px;font-size:12px
       </div>
       <div style="font-size:12px;color:var(--text3);margin-bottom:10px">School: <code>Music Hub</code> &nbsp;·&nbsp; Columns: <code>Date</code> <code>Student Name</code> <code>Lesson</code> <code>Comment/Skill</code></div>
       <div class="sync-url-row">
-        <input class="form-input" id="sheet1-url" placeholder="Paste your Google Sheet URL here..." oninput="saveSheetUrls()">
+        <input class="form-input" id="sheet1-url" placeholder="Paste your published CSV URL here (File → Share → Publish to web → CSV)..." oninput="saveSheetUrls()">
       </div>
       <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <div class="form-field" style="flex:1;min-width:160px">
@@ -353,12 +353,6 @@ code{background:var(--surface3);padding:2px 6px;border-radius:4px;font-size:12px
         </div>
       </div>
       <div class="import-log" id="s1-log"></div>
-      <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
-        <div style="font-size:11px;color:var(--text3);margin-bottom:8px;text-transform:uppercase;letter-spacing:.06em">Or upload CSV directly (always works)</div>
-        <input type="file" accept=".csv" id="s1-file" style="display:none" onchange="importCSVFile(1)">
-        <button class="btn btn-ghost btn-sm" onclick="document.getElementById('s1-file').click()">📁 Upload CSV file</button>
-        <span style="font-size:11px;color:var(--text3);margin-left:8px">Download from Sheets: File → Download → CSV</span>
-      </div>
     </div>
 
     <!-- SHEET 2 -->
@@ -372,15 +366,9 @@ code{background:var(--surface3);padding:2px 6px;border-radius:4px;font-size:12px
       </div>
       <div style="font-size:12px;color:var(--text3);margin-bottom:10px">Columns: <code>Date</code> <code>School</code> <code>Student B</code> <code>Lesson B</code> <code>Comment B</code> <code>Student M</code> <code>Lesson M</code> <code>Comment M</code> <code>Student Y</code> <code>Lesson Y</code> <code>Comment Y</code> — where B=Bateen, M=Mamoura, Y=Yasmina</div>
       <div class="sync-url-row">
-        <input class="form-input" id="sheet2-url" placeholder="Paste your Google Sheet URL (edit link is fine)..." oninput="saveSheetUrls()">
+        <input class="form-input" id="sheet2-url" placeholder="Paste your published CSV URL here (File → Share → Publish to web → CSV)..." oninput="saveSheetUrls()">
       </div>
       <div class="import-log" id="s2-log"></div>
-      <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
-        <div style="font-size:11px;color:var(--text3);margin-bottom:8px;text-transform:uppercase;letter-spacing:.06em">Or upload CSV directly (always works)</div>
-        <input type="file" accept=".csv" id="s2-file" style="display:none" onchange="importCSVFile(2)">
-        <button class="btn btn-ghost btn-sm" onclick="document.getElementById('s2-file').click()">📁 Upload CSV file</button>
-        <span style="font-size:11px;color:var(--text3);margin-left:8px">Download from Sheets: File → Download → CSV</span>
-      </div>
     </div>
 
     <!-- AUTO SYNC -->
@@ -812,47 +800,28 @@ function getOrCreateLesson(studentId, date, location, instrument, topic, notes, 
 }
 
 // ── SHEET 1 SYNC (Simple: Date | Student Name | Lesson | Comment) ─────────────
-// Build Google Sheets export URL from any Google Sheets link
-function toExportUrl(raw){
-  if(!raw||!raw.trim())return null;
-  const s=raw.trim();
-  if(s.includes('/export?'))return s;
-  const idM=s.match(/\/d\/([a-zA-Z0-9_-]+)/);
-  const gidM=s.match(/[#&?]gid=(\d+)/);
-  if(idM)return`https://docs.google.com/spreadsheets/d/${idM[1]}/export?format=csv&gid=${gidM?gidM[1]:'0'}`;
-  return s;
-}
-
-// Fetch via multiple CORS proxies with fallback
+// Direct Google Sheets export (sheet must be set to 'Anyone with link can view')
 async function fetchSheet(rawUrl){
-  const exportUrl=toExportUrl(rawUrl);
-  if(!exportUrl)throw new Error('Invalid URL');
-  
-  const proxies=[
-    `https://api.allorigins.win/raw?url=${encodeURIComponent(exportUrl)}`,
-    `https://corsproxy.io/?url=${encodeURIComponent(exportUrl)}`,
-    `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(exportUrl)}`,
-    `https://proxy.cors.sh/${exportUrl}`,
-  ];
-  
-  let lastErr='';
-  for(const proxyUrl of proxies){
-    try{
-      const r=await fetch(proxyUrl,{signal:AbortSignal.timeout(10000)});
-      if(r.ok){
-        const t=await r.text();
-        if(t&&t.length>10&&!t.includes('<html')){return t;}
-      }
-    }catch(e){lastErr=e.message;}
-  }
-  throw new Error('Could not fetch sheet. Make sure:\n1. The sheet is set to "Anyone with the link" (Viewer)\n2. You are connected to the internet\nError: '+lastErr);
+  if(!rawUrl||!rawUrl.trim())throw new Error('No URL provided');
+  const r=await fetch(rawUrl.trim(),{signal:AbortSignal.timeout(12000)});
+  if(!r.ok)throw new Error(`HTTP ${r.status} — make sure the sheet is published as CSV (File → Share → Publish to web → CSV)`);
+  const t=await r.text();
+  if(!t||t.length<5)throw new Error('Empty response from sheet');
+  return t;
 }
 
-async function processSheet1CSV(text, schoolId, defaultInst, logId){
+async function syncSheet1(url, schoolId, defaultInst){
+  clearLog('s1-log');
+  log('s1-log','Fetching sheet 1...');
+  let text;
+  try{
+    text=await fetchSheet(url);
+  }catch(e){log('s1-log','❌ '+e.message);document.getElementById('s1-status').textContent='Error: could not fetch';document.getElementById('s1-status').className='sync-status err';return 0;}
   const rows=parseCSV(text);
-  if(!rows.length){log(logId,'No data found.');return 0;}
+  if(!rows.length){log('s1-log','No data found.');return 0;}
+  // Skip header row if first cell isn't a date
   const start=parseDate(rows[0][0])?0:1;
-  log(logId,`Found ${rows.length-start} data rows. Processing...`);
+  log('s1-log',`Found ${rows.length-start} data rows. Processing...`);
   let added=0, skipped=0;
   for(let i=start;i<rows.length;i++){
     const r=rows[i];
@@ -861,113 +830,95 @@ async function processSheet1CSV(text, schoolId, defaultInst, logId){
     const topic=(r[2]||'').trim();
     const notes=(r[3]||'').trim();
     if(!date||!nameRaw)continue;
-    const absent=topic.toLowerCase()==='absent'||notes.toLowerCase().includes("didn't come")||notes.toLowerCase().includes('absent');
+    const absent=topic.toLowerCase()==='absent'||notes.toLowerCase().includes('didn\'t come')||notes.toLowerCase().includes('absent');
     const inst=defaultInst==='auto'?detectInstrument(nameRaw,null):defaultInst;
-    const st=getOrCreateStudent(nameRaw,schoolId,inst);
+    const st=getOrCreateStudent(nameRaw, schoolId, inst);
     if(!st){skipped++;continue;}
-    const ok=getOrCreateLesson(st.id,date,schoolName(schoolId),inst,topic,notes,absent);
+    const loc=schoolName(schoolId);
+    const ok=getOrCreateLesson(st.id, date, loc, inst, topic, notes, absent);
     ok?added++:skipped++;
   }
   save();
-  log(logId,`✅ Done: ${added} lessons added, ${skipped} skipped`);
-  log(logId,`   Students: ${db.students.length}, Total lessons: ${db.lessons.length}`);
+  log('s1-log',`✅ Done: ${added} lessons added, ${skipped} skipped (duplicates or missing data)`);
+  log('s1-log',`   Students in DB: ${db.students.length}, Total lessons: ${db.lessons.length}`);
   return added;
 }
 
-async function syncSheet1(url, schoolId, defaultInst){
-  clearLog('s1-log');
-  log('s1-log','Fetching: '+toExportUrl(url));
+// ── SHEET 2 SYNC (Multi-school: Date | School | B cols | M cols | Y cols) ────
+async function syncSheet2(url){
+  clearLog('s2-log');
+  log('s2-log','Fetching sheet 2...');
   let text;
   try{
     text=await fetchSheet(url);
-  }catch(e){log('s1-log','❌ '+e.message);document.getElementById('s1-status').textContent='Error: could not fetch';document.getElementById('s1-status').className='sync-status err';return 0;}
-  return processSheet1CSV(text, schoolId, defaultInst, 's1-log');
-}
-
-async function processSheet2CSV(text, logId){
+  }catch(e){log('s2-log','❌ '+e.message);document.getElementById('s2-status').textContent='Error: could not fetch';document.getElementById('s2-status').className='sync-status err';return 0;}
   const rows=parseCSV(text);
-  if(!rows.length){log(logId,'No data.');return 0;}
+  if(!rows.length){log('s2-log','No data.');return 0;}
+
+  // Detect header row
   const header=rows[0].map(h=>h.toLowerCase().trim());
+  // Find column indices by suffix pattern
+  // Expected: Date(0), School(1), StudentB(2), LessonB(3), CommentB(4), StudentM(5), LessonM(6), CommentM(7), StudentY(8), LessonY(9), CommentY(10)
+  // But header may vary - we detect dynamically
   const schoolMap={
     'bateen world academy':2,'bateen':2,'b':2,
     'mamoura british academy':3,'mamoura':3,'m':3,
     'yasmina british academy':4,'yasmina':4,'y':4
   };
+
+  // Find groups of (Student, Lesson, Comment) triplets after col 1
+  // Strategy: find all cols with 'student' or name-like, then pair with next lesson+comment
+  // Simpler: use positional mapping since format is known
+  // Col 0=Date, Col1=School, then groups of 3: [Student, Lesson, Comment] repeating for B, M, Y
+  const suffixes=['b','m','y'];
+  const schoolNames={b:1,m:2,y:3}; // default mapping
+
+  // Try to detect from headers
   const groups=[];
   for(let ci=2;ci<Math.min(header.length,20);ci+=3){
-    if(ci+1<header.length){
+    // Each triplet: student col, lesson col, comment col
+    if(ci+2<header.length+1){
+      // Detect school from suffix in header name
       const hdr=header[ci]||'';
       let schoolId=null;
-      for(const[key,val]of Object.entries(schoolMap)){if(hdr.includes(key)){schoolId=val;break;}}
+      for(const [key,val] of Object.entries(schoolMap)){if(hdr.includes(key)){schoolId=val;break;}}
+      // Fallback: positional (group 0=B, 1=M, 2=Y)
       if(!schoolId){const gi=Math.floor((ci-2)/3);schoolId=gi===0?2:gi===1?3:4;}
-      groups.push({schoolId,namCol:ci,lesCol:ci+1,comCol:ci+2});
+      groups.push({schoolId, namCol:ci, lesCol:ci+1, comCol:ci+2});
     }
   }
-  if(!groups.length){log(logId,'❌ Could not detect column groups.');return 0;}
-  log(logId,`Detected ${groups.length} school group(s). Processing ${rows.length-1} rows...`);
-  let added=0,skipped=0;
+  if(!groups.length){log('s2-log','❌ Could not detect column groups. Check your sheet format.');return 0;}
+  log('s2-log',`Detected ${groups.length} school group(s). Processing ${rows.length-1} rows...`);
+
+  let added=0, skipped=0;
   for(let i=1;i<rows.length;i++){
     const r=rows[i];
     const date=parseDate(r[0]);
     if(!date)continue;
+    // Detect school from col 1 if present
     const schoolRaw=(r[1]||'').toLowerCase().trim();
     let rowSchoolId=null;
     if(schoolRaw){for(const[k,v]of Object.entries(schoolMap)){if(schoolRaw.includes(k)){rowSchoolId=v;break;}}}
+
     for(const g of groups){
       const nameRaw=(r[g.namCol]||'').trim();
       const topic=(r[g.lesCol]||'').trim();
       const notes=(r[g.comCol]||'').trim();
       if(!nameRaw&&!topic)continue;
       const schoolId=rowSchoolId||g.schoolId;
-      const absent=topic.toLowerCase()==='absent'||(topic===''&&(notes.toLowerCase().includes('absent')||notes.toLowerCase().includes("didn't show")));
+      const absent=topic.toLowerCase()==='absent'||(topic===''&&notes.toLowerCase().includes('absent'))||(topic===''&&notes.toLowerCase().includes('didn\'t show'));
       const inst=detectInstrument(nameRaw,'Guitar');
-      const st=getOrCreateStudent(nameRaw,schoolId,inst);
+      const st=getOrCreateStudent(nameRaw, schoolId, inst);
       if(!st){skipped++;continue;}
-      const ok=getOrCreateLesson(st.id,date,schoolName(schoolId),inst,topic,notes,absent);
+      const loc=schoolName(schoolId);
+      const ok=getOrCreateLesson(st.id, date, loc, inst, topic, notes, absent);
       ok?added++:skipped++;
     }
   }
   save();
-  log(logId,`✅ Done: ${added} lessons added, ${skipped} skipped`);
-  log(logId,`   Students: ${db.students.length}, Total lessons: ${db.lessons.length}`);
+  log('s2-log',`✅ Done: ${added} lessons added, ${skipped} skipped`);
+  log('s2-log',`   Students in DB: ${db.students.length}, Total lessons: ${db.lessons.length}`);
   return added;
-}
-
-async function syncSheet2(url){
-  clearLog('s2-log');
-  log('s2-log','Fetching: '+toExportUrl(url));
-  let text;
-  try{
-    text=await fetchSheet(url);
-  }catch(e){log('s2-log','❌ '+e.message);document.getElementById('s2-status').textContent='Error: could not fetch';document.getElementById('s2-status').className='sync-status err';return 0;}
-  return processSheet2CSV(text,'s2-log');
-}
-
-function importCSVFile(sheetNum){
-  const fileInput=document.getElementById(`s${sheetNum}-file`);
-  const file=fileInput.files[0];
-  if(!file)return;
-  const logId=`s${sheetNum}-log`;
-  clearLog(logId);
-  log(logId,`Reading file: ${file.name}...`);
-  const reader=new FileReader();
-  reader.onload=async function(e){
-    const text=e.target.result;
-    let added=0;
-    if(sheetNum===1){
-      const schoolId=1;
-      const defaultInst=document.getElementById('sheet1-instrument').value||'auto';
-      added=await processSheet1CSV(text, schoolId, defaultInst, logId);
-      sheetCfg.sheet1LastSync=new Date().toLocaleString();
-    } else {
-      added=await processSheet2CSV(text, logId);
-      sheetCfg.sheet2LastSync=new Date().toLocaleString();
-    }
-    localStorage.setItem('mltracker_sheets',JSON.stringify(sheetCfg));
-    updateSyncStatus(); renderSidebar();
-    if(added>0)showToast(`✅ Imported ${added} lessons from CSV`);
-  };
-  reader.readAsText(file);
 }
 
 async function syncSheet(n){
